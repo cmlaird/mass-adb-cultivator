@@ -45,6 +45,10 @@ except ImportError:
 APK_DIR = WORK_DIR / "apk-to-install"
 LICENSES_DIR = WORK_DIR / "licenses"
 PREFS_DIR = WORK_DIR / "prefs"
+VNS_DATA_DIR = WORK_DIR / "VNS-Data-NC"
+SOOTHSAYER_TEMPLATES_DIR = WORK_DIR / "Soothsayer-Templates"
+ADDRESS_DB_DIR = WORK_DIR / "Address-DB"
+DTED_NC_DIR = WORK_DIR / "DTED-NC"
 CONFIG_FILE = WORK_DIR / "config.yaml"
 
 # Config (loaded from YAML or defaults)
@@ -251,16 +255,47 @@ def get_prefs_file() -> Path | None:
     return xml_files[0] if xml_files else None
 
 
+def get_vns_files() -> list[Path]:
+    """Get all VNS data files from VNS-Data-NC/."""
+    if not VNS_DATA_DIR.exists():
+        return []
+    return [f for f in VNS_DATA_DIR.iterdir() if f.is_file()]
+
+
+def get_soothsayer_templates() -> list[Path]:
+    """Get all Soothsayer template files from Soothsayer-Templates/."""
+    if not SOOTHSAYER_TEMPLATES_DIR.exists():
+        return []
+    return [f for f in SOOTHSAYER_TEMPLATES_DIR.iterdir() if f.is_file()]
+
+
+def get_address_db_files() -> list[Path]:
+    """Get all Address DB files from Address-DB/."""
+    if not ADDRESS_DB_DIR.exists():
+        return []
+    return [f for f in ADDRESS_DB_DIR.iterdir() if f.is_file()]
+
+
+def get_dted_nc_files() -> list[Path]:
+    """Get all DTED files from DTED-NC/."""
+    if not DTED_NC_DIR.exists():
+        return []
+    return [f for f in DTED_NC_DIR.iterdir() if f.is_file()]
+
+
 def parse_args():
     """Parse command-line arguments."""
     parser = argparse.ArgumentParser(
-        description=f"Cultivating Mass v{VERSION} - Batch provisioning for ATAK + Ditto",
+        description=f"Cultivating Mass v{VERSION} - Batch provisioning for ATAK, Plugins, and EUD-Data Provisioning",
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog="""
 Directory structure:
-  apk-to-install/   All APKs go here (ATAK, Ditto plugin, etc.)
-  licenses/         Ditto license file (.pdl)
-  prefs/            Default ATAK preferences (.xml)
+  apk-to-install/        All APKs go here (ATAK, Ditto plugin, etc.)
+  licenses/              Ditto license file (.pdl)
+  prefs/                 Default ATAK preferences (.xml)
+  VNS-Data-NC/           VNS data files (all file types)
+  Soothsayer-Templates/  Soothsayer template files (all file types)
+  Address-DB/            Address database files (all file types)
 
 Examples:
   %(prog)s                      Install all APKs, license, and prefs
@@ -524,6 +559,18 @@ def provision_device(serial: str) -> bool:
             prefs_file = get_prefs_file()
             if prefs_file:
                 add_log(f"[{serial}] DRY RUN - would push prefs {prefs_file.name}")
+            vns_files = get_vns_files()
+            for vns_file in vns_files:
+                add_log(f"[{serial}] DRY RUN - would push VNS file {vns_file.name}")
+            soothsayer_templates = get_soothsayer_templates()
+            for tmpl in soothsayer_templates:
+                add_log(f"[{serial}] DRY RUN - would push Soothsayer template {tmpl.name}")
+            address_db_files = get_address_db_files()
+            for addr_file in address_db_files:
+                add_log(f"[{serial}] DRY RUN - would push Address DB file {addr_file.name}")
+            dted_nc_files = get_dted_nc_files()
+            for dted_file in dted_nc_files:
+                add_log(f"[{serial}] DRY RUN - would push DTED file {dted_file.name}")
             for package in app_permissions_config:
                 add_log(f"[{serial}] DRY RUN - would grant permissions for {package}")
             return True
@@ -606,6 +653,66 @@ def provision_device(serial: str) -> bool:
         else:
             add_log(f"[{serial}] No prefs file found")
 
+        vns_files = get_vns_files()
+        if vns_files:
+            run_adb(serial, "shell", "mkdir", "-p", "/sdcard/atak/tools/VNS/GH/north-carolina")
+            for vns_file in vns_files:
+                result = subprocess.run(
+                    ["adb", "-s", serial, "push", str(vns_file), f"/sdcard/atak/tools/VNS/GH/north-carolina/{vns_file.name}"],
+                    capture_output=True, text=True, timeout=30
+                )
+                if result.returncode != 0:
+                    add_log(f"[{serial}] VNS file push failed: {vns_file.name} - {result.stderr.strip()}")
+                else:
+                    add_log(f"[{serial}] VNS file pushed: {vns_file.name}")
+        else:
+            add_log(f"[{serial}] No VNS files found")
+
+        soothsayer_templates = get_soothsayer_templates()
+        if soothsayer_templates:
+            run_adb(serial, "shell", "mkdir", "-p", "/sdcard/atak/Soothsayer/templates")
+            for tmpl in soothsayer_templates:
+                result = subprocess.run(
+                    ["adb", "-s", serial, "push", str(tmpl), f"/sdcard/atak/Soothsayer/templates/{tmpl.name}"],
+                    capture_output=True, text=True, timeout=30
+                )
+                if result.returncode != 0:
+                    add_log(f"[{serial}] Soothsayer template push failed: {tmpl.name} - {result.stderr.strip()}")
+                else:
+                    add_log(f"[{serial}] Soothsayer template pushed: {tmpl.name}")
+        else:
+            add_log(f"[{serial}] No Soothsayer templates found")
+
+        address_db_files = get_address_db_files()
+        if address_db_files:
+            run_adb(serial, "shell", "mkdir", "-p", "/sdcard/atak/tools/address")
+            for addr_file in address_db_files:
+                result = subprocess.run(
+                    ["adb", "-s", serial, "push", str(addr_file), f"/sdcard/atak/tools/address/{addr_file.name}"],
+                    capture_output=True, text=True, timeout=30
+                )
+                if result.returncode != 0:
+                    add_log(f"[{serial}] Address DB file push failed: {addr_file.name} - {result.stderr.strip()}")
+                else:
+                    add_log(f"[{serial}] Address DB file pushed: {addr_file.name}")
+        else:
+            add_log(f"[{serial}] No Address DB files found")
+
+        dted_nc_files = get_dted_nc_files()
+        if dted_nc_files:
+            run_adb(serial, "shell", "mkdir", "-p", "/sdcard/atak/DTED")
+            for dted_file in dted_nc_files:
+                result = subprocess.run(
+                    ["adb", "-s", serial, "push", str(dted_file), f"/sdcard/atak/DTED/{dted_file.name}"],
+                    capture_output=True, text=True, timeout=30
+                )
+                if result.returncode != 0:
+                    add_log(f"[{serial}] DTED file push failed: {dted_file.name} - {result.stderr.strip()}")
+                else:
+                    add_log(f"[{serial}] DTED file pushed: {dted_file.name}")
+        else:
+            add_log(f"[{serial}] No DTED files found")
+
         for package in app_permissions_config:
             if grant_app_permissions(serial, package):
                 add_log(f"[{serial}] Granted permissions for {package}")
@@ -658,7 +765,7 @@ def create_dashboard() -> "Layout":
 
 def generate_header() -> "Panel":
     """Generate the header panel."""
-    title = "Cultivating Mass - ATAK + Ditto Batch Provisioning"
+    title = "Cultivating Mass - ATAK, Plugins, and EUD-Data Provisioning"
     modes = []
     if dry_run_mode:
         modes.append("DRY RUN")
@@ -715,52 +822,83 @@ def generate_device_table() -> "Table":
 
 
 def generate_stats() -> "Panel":
-    """Generate the stats panel."""
+    """Generate the stats panel as a compact two-column table."""
     apks = get_apks_to_install()
     license_file = get_license_file()
     prefs_file = get_prefs_file()
+    vns_files = get_vns_files()
+    soothsayer_templates = get_soothsayer_templates()
+    address_db_files = get_address_db_files()
+    dted_nc_files = get_dted_nc_files()
 
-    stats_text = Text()
-    stats_text.append("Statistics\n\n", style="bold underline")
-    stats_text.append(f"Connected (ADB):  {len(cached_adb_devices)}\n")
-    stats_text.append(f"Connected (USB):  {cached_usb_count if cached_usb_count >= 0 else '?'}\n")
-    stats_text.append(f"Provisioned:      {len([d for d in provisioned_devices.values() if d['status'] == 'success'])}\n")
-    stats_text.append(f"Failed:           {len([d for d in provisioned_devices.values() if d['status'] == 'failed'])}\n")
-    stats_text.append(f"In Progress:      {len(active_devices)}\n")
-    stats_text.append(f"Pending:          {len(pending_devices)}\n")
-    stats_text.append("\n")
-    stats_text.append("APKs to Install\n\n", style="bold underline")
+    tbl = Table(box=None, show_header=False, padding=(0, 1, 0, 0), expand=True)
+    tbl.add_column(style="bold", no_wrap=True)
+    tbl.add_column(style="dim")
+
+    # --- Devices ---
+    tbl.add_row("[bold underline]Devices[/bold underline]", "")
+    tbl.add_row("ADB", str(len(cached_adb_devices)))
+    tbl.add_row("USB", str(cached_usb_count) if cached_usb_count >= 0 else "?")
+    tbl.add_row("Done", str(len([d for d in provisioned_devices.values() if d['status'] == 'success'])))
+    tbl.add_row("Failed", str(len([d for d in provisioned_devices.values() if d['status'] == 'failed'])))
+    tbl.add_row("Active", str(len(active_devices)))
+    tbl.add_row("Pending", str(len(pending_devices)))
+
+    # --- APKs ---
+    tbl.add_row("", "")
+    tbl.add_row("[bold underline]APKs[/bold underline]", "")
     for apk in apks:
-        stats_text.append(f"  {apk.name}\n", style="dim")
-    stats_text.append("\n")
-    stats_text.append("Config Files\n\n", style="bold underline")
-    stats_text.append(f"License: {license_file.name if license_file else 'NOT FOUND'}\n", style="dim")
-    stats_text.append(f"Prefs:   {prefs_file.name if prefs_file else 'NOT FOUND'}\n", style="dim")
+        tbl.add_row("", apk.name)
+    if not apks:
+        tbl.add_row("", "[dim italic]none[/dim italic]")
 
-    stats_text.append("\n")
-    stats_text.append("Active Flags\n\n", style="bold underline")
+    # --- Data Files ---
+    tbl.add_row("", "")
+    tbl.add_row("[bold underline]Data Files[/bold underline]", "")
+
+    def file_val(files, label="file"):
+        if files:
+            return f"[green]{len(files)} {label}(s)[/green]"
+        return "[red]NOT FOUND[/red]"
+
+    lic_val = f"[green]{license_file.name}[/green]" if license_file else "[red]NOT FOUND[/red]"
+    prefs_val = f"[green]{prefs_file.name}[/green]" if prefs_file else "[red]NOT FOUND[/red]"
+
+    tbl.add_row("License", lic_val)
+    tbl.add_row("Prefs", prefs_val)
+    tbl.add_row("VNS", file_val(vns_files))
+    tbl.add_row("Soothsayer", file_val(soothsayer_templates, "tmpl"))
+    tbl.add_row("Address DB", file_val(address_db_files))
+    tbl.add_row("DTED", file_val(dted_nc_files))
+
+    # --- Flags ---
+    tbl.add_row("", "")
+    tbl.add_row("[bold underline]Flags[/bold underline]", "")
+    active_flags = []
     if dry_run_mode:
-        stats_text.append("--dry-run\n", style="cyan")
+        active_flags.append("[cyan]--dry-run[/cyan]")
     if uninstall_atak:
-        stats_text.append("--uninstall\n", style="yellow")
+        active_flags.append("[yellow]--uninstall[/yellow]")
     if target_serial:
-        stats_text.append(f"--serial {target_serial}\n", style="dim")
+        active_flags.append(f"--serial {target_serial}")
     if skip_emulators:
-        stats_text.append("--skip-emulators\n", style="dim")
+        active_flags.append("--skip-emulators")
     if force_stop_before:
-        stats_text.append("--force-stop\n", style="dim")
+        active_flags.append("--force-stop")
     if clear_atak_data:
-        stats_text.append("--clear-data\n", style="yellow")
+        active_flags.append("[yellow]--clear-data[/yellow]")
     if keep_data_on_uninstall:
-        stats_text.append("--keep-data\n", style="dim")
-    if not any([dry_run_mode, uninstall_atak, target_serial, skip_emulators,
-                force_stop_before, clear_atak_data, keep_data_on_uninstall]):
-        stats_text.append("[none]\n", style="dim")
+        active_flags.append("--keep-data")
+    if active_flags:
+        for flag in active_flags:
+            tbl.add_row("", flag)
+    else:
+        tbl.add_row("", "[dim italic]none[/dim italic]")
 
-    stats_text.append("\n")
-    stats_text.append("[dim]Press Ctrl+C to exit[/dim]")
+    tbl.add_row("", "")
+    tbl.add_row("", "[dim]Ctrl+C to exit[/dim]")
 
-    return Panel(stats_text, title="Info", box=box.ROUNDED)
+    return Panel(tbl, title="Info", box=box.ROUNDED)
 
 
 def generate_log_panel() -> "Panel":
@@ -791,6 +929,8 @@ def run_rich_gui():
 
     license_file = get_license_file()
     prefs_file = get_prefs_file()
+    vns_files = get_vns_files()
+    soothsayer_templates = get_soothsayer_templates()
 
     mode_msg = "uninstall mode" if uninstall_atak else "install mode"
     add_log(f"Monitor started ({mode_msg}) - watching for devices...")
@@ -799,6 +939,16 @@ def run_rich_gui():
         add_log(f"License: {license_file.name}")
     if prefs_file:
         add_log(f"Prefs: {prefs_file.name}")
+    if vns_files:
+        add_log(f"VNS: {len(vns_files)} file(s) found in VNS-Data-NC/")
+    if soothsayer_templates:
+        add_log(f"Soothsayer: {len(soothsayer_templates)} template(s) found in Soothsayer-Templates/")
+    address_db_files = get_address_db_files()
+    if address_db_files:
+        add_log(f"Address DB: {len(address_db_files)} file(s) found in Address-DB/")
+    dted_nc_files = get_dted_nc_files()
+    if dted_nc_files:
+        add_log(f"DTED: {len(dted_nc_files)} file(s) found in DTED-NC/")
 
     try:
         with open(LOG_FILE, "a") as f:
@@ -894,6 +1044,9 @@ def run_basic_gui():
 
     license_file = get_license_file()
     prefs_file = get_prefs_file()
+    vns_files = get_vns_files()
+    soothsayer_templates = get_soothsayer_templates()
+    address_db_files = get_address_db_files()
 
     if not quiet_mode:
         print(f"APKs to install: {len(apks)}")
@@ -901,6 +1054,9 @@ def run_basic_gui():
             print(f"  - {apk.name}")
         print(f"License: {license_file.name if license_file else 'NOT FOUND'}")
         print(f"Prefs: {prefs_file.name if prefs_file else 'NOT FOUND'}")
+        print(f"VNS: {len(vns_files)} file(s)" if vns_files else "VNS: NOT FOUND")
+        print(f"Soothsayer: {len(soothsayer_templates)} template(s)" if soothsayer_templates else "Soothsayer: NOT FOUND")
+        print(f"Address DB: {len(address_db_files)} file(s)" if address_db_files else "Address DB: NOT FOUND")
         print("")
 
     def signal_handler(signum, frame):
